@@ -1,6 +1,14 @@
+using DinkToPdf;
+using DinkToPdf.Contracts;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.WebEncoders;
 using QuotationProject.Data;
+using QuotationProject.Utils.Context;
+using QuotationProject.Utils.IRepository;
+using QuotationProject.Utils.Repository;
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
 
 namespace QuotationProject
 {
@@ -19,6 +27,30 @@ namespace QuotationProject
             builder.Services.AddDefaultIdentity<IdentityUser>(options => options.SignIn.RequireConfirmedAccount = true)
                 .AddEntityFrameworkStores<ApplicationDbContext>();
             builder.Services.AddControllersWithViews();
+
+            #region 한글깨짐 설정
+            builder.Services.Configure<WebEncoderOptions>(options =>
+               {
+                   options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All);
+               }); 
+            #endregion
+
+
+            #region 의존성 주입 
+            builder.Services.AddDbContext<QuotationDbContext>(options =>
+                 options.UseSqlServer(connectionString));
+
+            builder.Services.AddTransient<IQuotationRepository, QuotationRepository>();
+            builder.Services.AddTransient<IQuotationItemRepository, QuotationItemRepository>();
+
+            builder.Services.AddDbContext<ScheduleDbContext>(options =>
+                 options.UseSqlServer(connectionString));
+
+            builder.Services.AddTransient<IScheduleRepository, ScheduleRepository>();
+            builder.Services.AddTransient<IHolidayRepository, HolidayRepository>();
+            builder.Services.AddSingleton(typeof(IConverter), new SynchronizedConverter(new PdfTools()));
+            #endregion
+
 
             var app = builder.Build();
 

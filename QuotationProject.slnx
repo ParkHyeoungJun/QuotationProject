@@ -1,3 +1,8 @@
 <Solution>
+  <Project Path="QuotationProject.SqlServer/QuotationProject.SqlServer.sqlproj" Id="f02fcd04-b71a-4769-af5b-d2c48890cd0e">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="QuotationProject.Utils/QuotationProject.Utils.csproj" />
   <Project Path="QuotationProject/QuotationProject.csproj" />
 </Solution>
