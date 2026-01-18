@@ -1,0 +1,327 @@
+﻿@model QuotationProject.Utils.Models.Quotation
+
+@* Form Action이 Edit을 향하도록 설정 *@
+<form asp-action="Edit">
+    <div class="card mb-3">
+        <div class="card-header">견적 기본 정보</div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    @* 수정 모드이므로 PK(Id)는 필수입니다 *@
+                    <input type="hidden" asp-for="Id" />
+                    <label asp-for="ClientName">고객명</label>
+                    <input asp-for="ClientName" class="form-control" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="QuoteNumber">견적번호</label>
+                    <input asp-for="QuoteNumber" class="form-control" readonly />
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-12">
+                <label asp-for="Context">내용</label>
+                <textarea asp-for="Context" class="form-control"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3 border-info">
+        <div class="card-body bg-light">
+            <div class="row align-items-center">
+                <div class="col-md-auto">
+                    <strong><i class="bi bi-calculator"></i> 단가 일괄 조정</strong>
+                </div>
+                <div class="col-md-2">
+                    <div class="input-group">
+                        <input type="number" id="adjPercent" class="form-control" placeholder="예: 10" />
+                        <span class="input-group-text">%</span>
+                    </div>
+                </div>
+                <div class="col-md-auto">
+                    <button type="button" class="btn btn-success" onclick="adjustPrices('up')">일괄 상향(↑)</button>
+                    <button type="button" class="btn btn-danger" onclick="adjustPrices('down')">일괄 하향(↓)</button>
+                </div>
+                <div class="col text-muted">
+                    * 현재 입력된 모든 품목의 단가에 적용됩니다.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <table class="table" id="itemsTable">
+        <thead class="table-light">
+            <tr>
+                <th style="width: 40%">품목명</th>
+                <th style="width: 15%">수량</th>
+                <th style="width: 20%">단가</th>
+                <th style="width: 20%">소계</th>
+                <th style="width: 5%">삭제</th>
+            </tr>
+        </thead>
+        <tbody>
+            @* [변경점] Model.Items가 있다면 반복문으로 행을 생성합니다. *@
+            @if (Model.Items != null && Model.Items.Count > 0)
+            {
+                for (int i = 0; i < Model.Items.Count; i++)
+                {
+                    <tr class="item-row">
+                        <td>
+                            @* 아이템의 PK도 hidden으로 있어야 수정 시 업데이트됩니다 *@
+                            <input type="hidden" asp-for="Items[i].Id" />
+                            @* QuotationId 등 외래키도 필요하다면 여기에 hidden 추가 *@
+                            <input asp-for="Items[i].ProductName" class="form-control" placeholder="품목명 입력" />
+                        </td>
+                        <td>
+                            @* value에 ToString("N0") 등을 사용하여 로딩 시점에 콤마를 찍어줍니다 *@
+                            <input asp-for="Items[i].Quantity" type="text"
+                                   class="form-control qty-input text-end"
+                                   value="@Model.Items[i].Quantity.ToString("#,##0")"
+                                   onkeyup="formatNumber(this, event)" oninput="calculate()" />
+                        </td>
+                        <td>
+                            <input asp-for="Items[i].UnitPrice" type="text"
+                                   class="form-control price-input text-end"
+                                   value="@Model.Items[i].UnitPrice.ToString("#,##0")"
+                                   onkeyup="formatNumber(this, event)" oninput="calculate()" />
+                        </td>
+                        <td>
+                            @* 소계는 DB에 저장되지 않으므로 계산해서 보여줍니다 *@
+                            @{
+                                var subTotal = (Model.Items[i].Quantity * Model.Items[i].UnitPrice);
+                            }
+                            <input class="form-control row-total text-end" readonly value="@subTotal.ToString("#,##0")" />
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-danger btn-sm" onclick="DataRowremove(@i,@Model.Items[i].Id,this)">삭제</button>
+                        </td>
+                    </tr>
+                }
+            }
+            else
+            {
+                // 기존 아이템이 하나도 없을 경우 빈 행 하나 추가 (Create와 동일)
+                <tr class="item-row">
+                    <td>
+                        <input name="Items[0].Id" value="0" type="hidden" />
+                        <input name="Items[0].ProductName" class="form-control" placeholder="품목명 입력" />
+                    </td>
+                    <td>
+                        <input name="Items[0].Quantity" type="text" class="form-control qty-input text-end"
+                               onkeyup="formatNumber(this, event)" value="1" oninput="calculate()" />
+                    </td>
+                    <td>
+                        <input name="Items[0].UnitPrice" type="text" class="form-control price-input text-end"
+                               onkeyup="formatNumber(this, event)" value="0" oninput="calculate()" />
+                    </td>
+                    <td>
+                        <input class="form-control row-total text-end" readonly value="0" />
+                    </td>
+                    <td>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="DataRowremove(0,Items[0].Id,this)">삭제</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <button type="button" class="btn btn-secondary" onclick="addItem()">품목 추가</button>
+    <hr />
+    <div class="text-end">
+        <h4>총 합계: <span id="totalDisplay">@Model.TotalAmount.ToString("#,##0")</span>원</h4>
+        <input type="hidden" asp-for="TotalAmount" />
+        <button type="submit" class="btn btn-primary">수정 저장</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">목록으로</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="https://cdn.ckeditor.com/ckeditor5/22.0.0/classic/ckeditor.js"></script>
+    <script>
+        let myEditor;
+
+        // 페이지 로드 시 초기화 작업
+        $(document).ready(function () {
+            // 1. 에디터 생성
+            ClassicEditor
+                .create(document.querySelector('#Context'), {
+                    language: 'ko',
+                    ckfinder: { uploadUrl: '/Home/UploadImage' }
+                })
+                .then(editor => {
+                    myEditor = editor;
+                    // [중요] 수정 화면이므로 기존 데이터를 에디터에 세팅해줍니다.
+                    // (textarea에 asp-for가 잘 바인딩 되어 있다면 create 시에는 자동 로드되지만 명시적으로 확인)
+                })
+                .catch(error => { console.error(error); });
+
+            // 2. 초기 합계 계산 (데이터가 로드된 상태에서 총계 다시 확인)
+            calculate();
+        });
+
+        // 폼 전송 이벤트
+        $('form').on('submit', function () {
+            if (typeof myEditor !== 'undefined' && myEditor) {
+                $('#Context').val(myEditor.getData());
+            }
+
+            // 콤마 제거 후 전송
+            $('.qty-input, .price-input').each(function () {
+                let currentValue = $(this).val();
+                if (currentValue) {
+                    $(this).val(currentValue.replace(/,/g, ''));
+                }
+            });
+        });
+
+        // [행 추가] - Create와 로직 동일
+        function addItem() {
+            let index = $('#itemsTable tbody tr').length; // 현재 행 개수를 인덱스로 사용
+
+            let newRow = `
+                <tr class="item-row">
+                    <td>
+                        <input type="hidden" name="Items[${index}].Id" value="0" />
+                        <input type="text" name="Items[${index}].ProductName"
+                               class="form-control" placeholder="품목명 입력" required />
+                    </td>
+                    <td>
+                        <input type="text" name="Items[${index}].Quantity"
+                               class="form-control qty-input text-end"
+                               onkeyup="formatNumber(this, event)"
+                               oninput="calculate()" value="1" />
+                    </td>
+                    <td>
+                        <input type="text" name="Items[${index}].UnitPrice"
+                               class="form-control price-input text-end"
+                               onkeyup="formatNumber(this, event)"
+                               oninput="calculate()" value="0" />
+                    </td>
+                    <td>
+                        <input type="text" class="form-control row-total text-end"
+                               readonly value="0" />
+                    </td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-danger btn-sm" onclick="removeRow(this)">
+                             삭제
+                        </button>
+                    </td>
+                </tr>`;
+
+            $('#itemsTable tbody').append(newRow);
+            // 새 행의 첫 입력칸에 포커스
+            $('#itemsTable tbody tr:last-child').find('input[type=text]').first().focus();
+        }
+
+        function removeRow(btn) {
+            // Edit 화면에서는 모든 행을 지우고 0개로 만드는 것을 허용할지, 최소 1개를 유지할지 결정 필요
+            // 여기서는 최소 1개 유지를 따름
+            if ($('#itemsTable tbody tr').length > 1) {
+                $(btn).closest('tr').remove();
+                reIndexItems();
+                calculate();
+            } else {
+                alert("최소 하나 이상의 품목이 필요합니다.");
+            }
+        }
+
+        function DataRowremove(index,id, btn) {
+            if (confirm("정말로 이 품목을 삭제하시겠습니까?")) {
+                $.ajax({
+                    url: '/Quotation/DeleteItem',
+                    type: 'POST',
+                    data: { itemId: id },
+                    success: function (response) {
+                        if (response.success) {
+                            // 서버에서 삭제 성공 시 행 제거
+                            $(btn).closest('tr').remove();
+                            reIndexItems();
+                            calculate();
+                        } else {
+                            alert("품목 삭제에 실패했습니다: " + response.message);
+                        }
+                    },
+                    error: function () {
+                        alert("서버 오류로 인해 품목 삭제에 실패했습니다.");
+                    }
+                });              
+            }
+        }
+
+
+        // 인덱스 재정렬 (매우 중요: 중간 삭제 시 인덱스가 꼬이면 바인딩 에러 발생)
+        function reIndexItems() {
+            $('#itemsTable tbody tr').each(function (index) {
+                // Id
+                $(this).find('input[name$=".Id"]').attr('name', `Items[${index}].Id`);
+                // ProductName
+                $(this).find('input[name$=".ProductName"]').attr('name', `Items[${index}].ProductName`);
+                // Quantity
+                $(this).find('input[name$=".Quantity"]').attr('name', `Items[${index}].Quantity`);
+                // UnitPrice
+                $(this).find('input[name$=".UnitPrice"]').attr('name', `Items[${index}].UnitPrice`);
+            });
+        }
+
+        // 계산 로직 (동일)
+        function calculate() {
+            let totalSum = 0;
+            $('.item-row').each(function () {
+                const $row = $(this);
+                const qty = parseFloat($row.find('.qty-input').val().replace(/,/g, '')) || 0;
+                const price = parseFloat($row.find('.price-input').val().replace(/,/g, '')) || 0;
+                const subTotal = qty * price;
+
+                $row.find('.row-total').val(subTotal.toLocaleString());
+                totalSum += subTotal;
+            });
+            $('#totalDisplay').text(totalSum.toLocaleString());
+        }
+
+        // 숫자 포맷팅 (동일)
+        function formatNumber(obj, event) {
+            if (event && (event.keyCode === 13 || event.key === 'Enter')) {
+                event.preventDefault();
+                obj.blur();
+                return false;
+            }
+            let value = obj.value.replace(/[^0-9]/g, '');
+            if (value.length === 0) {
+                obj.value = "";
+            } else {
+                obj.value = value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            }
+            calculate();
+        }
+
+        function unformatNumber(str) {
+            if (!str) return 0;
+            return parseFloat(str.replace(/,/g, '')) || 0;
+        }
+
+        // 일괄 조정 (동일)
+        function adjustPrices(direction) {
+            const percentInput = document.getElementById('adjPercent');
+            const percent = parseFloat(percentInput.value.replace(/,/g, ''));
+
+            if (isNaN(percent) || percent <= 0) {
+                alert("조정할 퍼센트(%)를 0보다 큰 숫자로 입력해주세요.");
+                percentInput.focus();
+                return;
+            }
+            const factor = (direction === 'up') ? (1 + (percent / 100)) : (1 - (percent / 100));
+
+            $('.item-row').each(function () {
+                const $priceInput = $(this).find('.price-input');
+                let currentPrice = unformatNumber($priceInput.val().replace(/,/g, ''));
+                if (currentPrice > 0) {
+                    let newPrice = Math.round(currentPrice * factor);
+                    $priceInput.val(newPrice.toLocaleString());
+                }
+            });
+            calculate();
+            const actionText = (direction === 'up') ? "인상" : "인하";
+            alert(`모든 단가가 ${percent}% ${actionText} 조정되었습니다.`);
+        }
+    </script>
+}

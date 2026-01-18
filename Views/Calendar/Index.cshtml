@@ -1,0 +1,396 @@
+﻿@{
+    ViewData["Title"] = "일정 관리";
+}
+
+<script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
+
+<style>
+    /* 캘린더 컨테이너 스타일 */
+    #calendar-container {
+        background: #ffffff;
+        padding: 20px;
+        border-radius: 15px;
+        box-shadow: 0 0 20px rgba(0,0,0,0.05);
+    }
+
+    #calendar {
+        max-width: 1100px;
+        margin: 0 auto;
+        font-family: 'Pretendard', 'Malgun Gothic', sans-serif;
+    }
+
+    /* --- [핵심] 주말(토, 일) 배경색 붉은색 처리 --- */
+    .fc-day-sat, .fc-day-sun {
+        background-color: rgba(255, 0, 0, 0.05) !important; /* 아주 연한 빨강 */
+    }
+
+        /* 글자색: 일요일 빨강 */
+        .fc-day-sun a {
+            color: #dc3545;
+            text-decoration: none;
+        }
+
+        /* 글자색: 토요일 파랑 */
+        .fc-day-sat a {
+            color: #0d6efd;
+            text-decoration: none;
+        }
+
+    /* 이벤트 커서 */
+    .fc-event {
+        cursor: pointer;
+    }
+
+    /* 오늘 날짜 강조 */
+    .fc-day-today {
+        background-color: #f8f9fa !important;
+        border: 2px solid #86b7fe;
+    }
+</style>
+
+<div class="container mt-5">
+    <div class="row mb-4">
+        <div class="col text-center">
+            <h2 class="fw-bold">📅 일정 관리 시스템</h2>
+            <p class="text-muted">원하는 날짜를 클릭하여 일정을 등록하고 색상을 지정해보세요.</p>
+        </div>
+    </div>
+
+    <div id="calendar-container">
+        <div id='calendar'></div>
+    </div>
+</div>
+
+<div class="modal fade" id="createEventModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">새 일정 등록</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="createStart">
+                <input type="hidden" id="createEnd">
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label fw-bold">구분</label>
+                        <select id="createType" class="form-select" onchange="toggleColorPicker('create')">
+                            <option value="schedule">일반 일정</option>
+                            <option value="holiday" style="color:red; font-weight:bold;">휴무일 지정</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 mb-3" id="createColorGroup">
+                        <label class="form-label fw-bold">일정 색상</label>
+                        <input type="color" id="createColor" class="form-control form-control-color w-100" value="#3788d8" title="색상을 선택하세요">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">제목 / 내용</label>
+                    <input type="text" id="createTitle" class="form-control" placeholder="내용을 입력하세요" autocomplete="off">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-primary" onclick="saveNewEvent()">저장하기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="detailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">일정 상세 관리</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="detailId">
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">제목 / 내용</label>
+                    <input type="text" id="detailTitle" class="form-control">
+                </div>
+                <div class="row mb-3">
+                    <div class="col">
+                        <label id="detailStartLabel" class="form-label fw-bold">시작일</label>
+                        <input type="date" id="detailStart" class="form-control">
+                    </div>
+                    <div class="col" id="colEnd">
+                        <label class="form-label fw-bold">종료일</label>
+                        <input type="date" id="detailEnd" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3" id="detailColorGroup">
+                    <label class="form-label fw-bold">색상 변경</label>
+                    <input type="color" id="detailColor" class="form-control form-control-color w-100" value="#3788d8">
+                </div>
+
+                <div class="alert alert-light border d-flex align-items-center" role="alert">
+                    <i class="bi bi-info-circle-fill text-primary me-2"></i>
+                    <small>날짜 변경은 캘린더에서 드래그하세요.</small>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-danger" onclick="deleteEventRequest()">
+                    <i class="bi bi-trash"></i> 삭제
+                </button>
+                <div>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">닫기</button>
+                    <button type="button" class="btn btn-primary" onclick="updateEventRequest()">수정 저장</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let calendar;
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const calendarEl = document.getElementById('calendar');
+
+            calendar = new FullCalendar.Calendar(calendarEl, {
+                // --- 기본 설정 ---
+                initialView: 'dayGridMonth',
+                locale: 'ko',
+                selectable: true,
+                editable: true,
+                dayMaxEvents: true,
+                contentHeight: 'auto',
+
+                // headerToolbar: {
+                //     left: 'prev,next today',
+                //     center: 'title',
+                //     right: 'dayGridMonth,timeGridWeek,listMonth'
+                // },
+                // --- [핵심 수정 부분] 상단 툴바 설정 ---
+                headerToolbar: {
+                    left: 'prev,next today', // 왼쪽: 이전달, 다음달, 오늘 버튼
+                    center: 'title',         // 중앙: '2024년 5월' 제목
+                    right: ''                // [수정] 오른쪽: 비워둠 (주/일 전환 버튼 제거)
+                },
+                // --- 데이터 로드 ---
+                events: '/Calendar/GetEvents',
+
+                // 1. [등록] 날짜 클릭
+                select: function (info) {
+                   // alert('선택한 날짜: ' + info.startStr + ' ~ ' + info.endStr);
+                   const event = info.event;
+                  // alert(event.id);
+                    $('#createStart').val(info.startStr);
+                    $('#createEnd').val(info.endStr);
+                    $('#createTitle').val('');
+                    $('#createType').val('schedule');
+                    $('#createColor').val('#3788d8'); // 기본 파란색 리셋
+                    toggleColorPicker('create');      // 색상 선택기 표시 여부 갱신
+
+                    $('#createEventModal').modal('show');
+                },
+
+                // 2. [수정] 일정 클릭
+                eventClick: function (info) {
+                     const event = info.event;
+                    // let str = event.id
+                     const result = str.match(/(.+_)(.+)/);
+                    
+                   
+                    $('#detailId').val(event.id);
+                    $('#detailTitle').val(event.title);
+
+                    // [추가] 날짜 정보를 가져와서 input에 넣기 (YYYY-MM-DD 형식)
+                    // event.start는 Date 객체이므로 문자열로 변환 필요
+                    const startStr = event.startStr.split('T')[0];
+                    let endStr = startStr; // 종료일 없으면 시작일과 동일
+
+                    if (event.end) {
+                        // FullCalendar는 종료일을 '다음날 0시'로 잡는 경우가 많아 하루를 빼야 할 수도 있지만
+                        // 여기서는 단순하게 처리합니다. (필요 시 dateCalculation 로직 추가)
+                        endStr = event.endStr.split('T')[0];
+
+                        // [Tip] FullCalendar는 종료일이 '2월 2일'이면 실제로는 '2월 1일'까지의 일정입니다.
+                        // 정확한 표시를 위해 하루를 빼주는 로직이 필요할 수 있습니다.
+                        // 일단은 그대로 표시합니다.
+                    }
+
+                    $('#detailStart').val(startStr);
+                    $('#detailEnd').val(endStr);
+
+                    // 색상 처리 (기존 동일)
+                    const currentColor = event.backgroundColor || '#3788d8';
+                    $('#detailColor').val(fullColorHex(currentColor));
+
+                    // if (event.display === 'background') {
+                    //     $('#detailColorGroup').hide();
+                    //     // [중요] 휴무일은 드래그가 안되니 날짜 인풋을 보여줍니다.
+                    // } else {
+                    //     $('#detailColorGroup').show();
+                    // }
+
+                    $('#detailModal').modal('show');
+                    //수정 끝
+                },
+
+               // 3. 드래그 앤 드롭 시 호출
+                eventDrop: function (info) {
+                        const event = info.event;
+                        const data = {
+                            id: event.id,
+                            title: event.title,
+                            start: event.start.toISOString(),
+                            end: event.end ? event.end.toISOString() : event.start.toISOString(),
+                            color: event.backgroundColor
+                        };
+                        ajaxUpdateEventData(data, false);
+                    // ajaxUpdateEvent(info.event, false);
+                },
+
+                // 4. [리사이즈]
+                eventResize: function (info) {
+                    ajaxUpdateEvent(info.event, false);
+                }
+            });
+
+            calendar.render();
+        });
+
+        // --- 기능 함수들 ---
+
+        // 휴무일 선택 시 색상 선택기 숨김 (UX 옵션)
+        function toggleColorPicker(mode) {
+            const type = $('#' + mode + 'Type').val();
+            const group = $('#' + mode + 'ColorGroup');
+            if (type === 'holiday') {
+                group.hide(); // 휴무일은 고정 색상이므로 숨김
+            } else {
+                group.show();
+            }
+        }
+
+        // [신규 저장]
+        function saveNewEvent() {
+            const title = $('#createTitle').val();
+            const start = $('#createStart').val();
+            const end = $('#createEnd').val();
+            const type = $('#createType').val();
+            const color = $('#createColor').val(); // 색상 값
+
+            if (!title.trim()) {
+                alert("내용을 입력해주세요.");
+                $('#createTitle').focus();
+                return;
+            }
+
+            $.ajax({
+                url: '/Calendar/AddEvent',
+                type: 'POST',
+                data: {
+                    title: title, start: start, end: end, type: type, color: color
+                },
+                success: function () {
+                    $('#createEventModal').modal('hide');
+                    calendar.refetchEvents();
+                },
+                error: function (err) {
+                    alert("저장 실패: " + err.responseText);
+                }
+            });
+        }
+
+        // [수정 저장]
+        function updateEventRequest() {
+            const id = $('#detailId').val();
+            const title = $('#detailTitle').val();
+            const color = $('#detailColor').val(); // 색상 값
+                // [추가] 모달에 입력된 날짜 값을 가져옴
+            const startInput = $('#detailStart').val();
+            const endInput = $('#detailEnd').val();
+            const currentEvent = calendar.getEventById(id);
+                // 날짜 유효성 검사
+        if (!startInput) { alert("시작일을 입력하세요."); return; }
+            const eventData = {
+                id: id,
+                title: title,
+                start: startInput, // 모달의 날짜 사용
+                end: endInput,     // 모달의 날짜 사용
+                color: color
+            };
+
+            ajaxUpdateEvent(eventData, true);
+        }
+
+        // [삭제]
+        function deleteEventRequest() {
+            const id = $('#detailId').val();
+            if (!confirm("정말 삭제하시겠습니까?")) return;
+
+            $.ajax({
+                url: '/Calendar/DeleteEvent',
+                type: 'POST',
+                data: { id: id },
+                success: function () {
+                    $('#detailModal').modal('hide');
+                    const event = calendar.getEventById(id);
+                    if (event) event.remove();
+                },
+                error: function () {
+                    alert("삭제 실패");
+                }
+            });
+        }
+
+        // [공통 업데이트 로직]
+        function ajaxUpdateEvent(eventObj, isFromModal) {
+            const startStr = (eventObj.start instanceof Date) ? eventObj.start.toISOString() : eventObj.start;
+            let endStr;
+            if (eventObj.end) {
+                endStr = (eventObj.end instanceof Date) ? eventObj.end.toISOString() : eventObj.end;
+            } else {
+                endStr = startStr;
+            }
+
+            // 모달에서 왔으면 입력된 색상, 아니면 기존 이벤트 색상 유지
+            let colorToSend = eventObj.color;
+            if (!isFromModal) {
+                 // 드래그 시 eventObj에는 color 속성이 직접 없을 수 있음. 원본 이벤트 확인
+                 const origin = calendar.getEventById(eventObj.id);
+                 if(origin) colorToSend = origin.backgroundColor;
+            }
+
+            $.ajax({
+                url: '/Calendar/UpdateEvent',
+                type: 'POST',
+                data: {
+                    id: eventObj.id,
+                    title: eventObj.title,
+                    start: startStr,
+                    end: endStr,
+                    color: colorToSend
+                },
+                success: function () {
+                    if (isFromModal) {
+                        $('#detailModal').modal('hide');
+                        calendar.refetchEvents();
+                    }
+                },
+                error: function () {
+                    alert("업데이트 실패");
+                    calendar.refetchEvents();
+                }
+            });
+        }
+
+        // [유틸] RGB -> HEX 변환 (브라우저 호환성)
+        function fullColorHex(rgb) {
+            if(!rgb) return '#3788d8';
+            if(rgb.startsWith('#')) return rgb;
+            var match = rgb.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+            if(!match) return '#3788d8';
+            function hex(x) { return ("0" + parseInt(x).toString(16)).slice(-2); }
+            return "#" + hex(match[1]) + hex(match[2]) + hex(match[3]);
+        }
+    </script>
+}

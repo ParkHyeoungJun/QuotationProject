@@ -1,0 +1,288 @@
+﻿@model QuotationProject.Utils.Models.Quotation
+<form asp-action="Create">
+    <div class="card mb-3">
+        <div class="card-header">견적 기본 정보</div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <label asp-for="ClientName">고객명</label>
+                    <input asp-for="ClientName" class="form-control" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="QuoteNumber">견적번호</label>
+                    <input asp-for="QuoteNumber" class="form-control" placeholder="자동생성 또는 입력" />
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-12">
+                <label asp-for="Context">내용</label>
+                <textarea asp-for="Context" class="form-control"></textarea>
+            </div>
+        </div>
+    </div>
+    <div class="card mb-3 border-info">
+        <div class="card-body bg-light">
+            <div class="row align-items-center">
+                <div class="col-md-auto">
+                    <strong><i class="bi bi-calculator"></i> 단가 일괄 조정</strong>
+                </div>
+                <div class="col-md-2">
+                    <div class="input-group">
+                        <input type="number" id="adjPercent" class="form-control" placeholder="예: 10" />
+                        <span class="input-group-text">%</span>
+                    </div>
+                </div>
+                <div class="col-md-auto">
+                    <button type="button" class="btn btn-success" onclick="adjustPrices('up')">일괄 상향(↑)</button>
+                    <button type="button" class="btn btn-danger" onclick="adjustPrices('down')">일괄 하향(↓)</button>
+                </div>
+                <div class="col text-muted">
+                    * 현재 입력된 모든 품목의 단가에 적용됩니다.
+                </div>
+            </div>
+        </div>
+    </div>
+    <table class="table" id="itemsTable">
+        <thead class="table-light">
+            <tr>
+                <th style="width: 40%">품목명</th>
+                <th style="width: 15%">수량</th>
+                <th style="width: 20%">단가</th>
+                <th style="width: 20%">소계</th>
+                <th style="width: 5%">삭제</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="item-row">
+                <td><input name="Items[0].ProductName" class="form-control" /></td>
+                <td>
+                    <input name="Items[0].Quantity" type="text"
+                           class="form-control qty-input" onkeyup="formatNumber(this, event)" value="1" oninput="calculate()" />
+                </td>
+                <td>
+                    <input name="Items[0].UnitPrice" type="text"
+                           class="form-control price-input" onkeyup="formatNumber(this, event)" value="0" oninput="calculate()" />
+                </td>
+                <td>
+                    <input class="form-control row-total" readonly value="0" />
+                </td>
+                <td><button type="button" class="btn btn-danger" onclick="removeRow(this)">삭제</button></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <button type="button" class="btn btn-secondary" onclick="addItem()">품목 추가</button>
+    <hr />
+    <div class="text-end">
+        <h4>총 합계: <span id="totalDisplay" asp-for="TotalAmount">0</span>원</h4>
+        <button type="submit" class="btn btn-primary">견적서 저장</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="https://cdn.ckeditor.com/ckeditor5/22.0.0/classic/ckeditor.js"></script>
+    <script>
+                let myEditor; // 에디터 인스턴스를 저장할 변수
+
+        ClassicEditor
+            .create(document.querySelector('#Context'), {
+                language: 'ko', // 'fa'에서 'ko'(한국어)로 변경 권장
+                ckfinder: { uploadUrl: '/Home/UploadImage' }
+            })
+            .then(editor => {
+                myEditor = editor; // 인스턴스 할당
+            })
+            .catch(error => { console.error(error); });
+
+        // 폼 전송 시점에 에디터 데이터를 textarea에 강제로 입력
+        $('form').on('submit', function() {
+            // 에디터 데이터 동기화
+            if (typeof myEditor !== 'undefined' && myEditor) {
+                $('#Context').val(myEditor.getData());
+            }
+
+            // 숫자 필드 정제
+            $('.qty-input, .price-input').each(function() {
+                let currentValue = $(this).val();
+                if (currentValue) {
+                    // 모든 콤마 제거 후 다시 설정
+                    $(this).val(currentValue.replace(/,/g, ''));
+                }
+            });
+
+            // 이후 폼이 정상적으로 전송됩니다.
+        });
+               /**
+         * 견적 품목 행을 동적으로 추가하는 함수
+         */
+        function addItem() {
+            // 1. 현재 테이블 바디의 행 개수를 가져와서 다음 인덱스로 사용
+            // (0부터 시작하므로 개수가 곧 다음 인덱스가 됩니다)
+            let index = $('#itemsTable tbody tr').length;
+
+            // 2. 추가할 HTML 문자열 생성
+            // - name 속성에 인덱스 적용 (예: Items[0].ProductName)
+            // - onkeyup에 formatNumber 적용
+            // - oninput에 calculate 적용
+            let newRow = `
+                <tr class="item-row">
+                    <td>
+                        <input type="text" name="Items[${index}].ProductName"
+                               class="form-control" placeholder="품목명 입력" required />
+                    </td>
+                    <td>
+                        <input type="text" name="Items[${index}].Quantity"
+                               class="form-control qty-input text-end"
+                               onkeyup="formatNumber(this, event)"
+                               oninput="calculate()" value="1" />
+                    </td>
+                    <td>
+                        <input type="text" name="Items[${index}].UnitPrice"
+                               class="form-control price-input text-end"
+                               onkeyup="formatNumber(this, event)"
+                               oninput="calculate()" value="0" />
+                    </td>
+                    <td>
+                        <input type="text" class="form-control row-total text-end"
+                               readonly value="0" />
+                    </td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-danger btn-sm" onclick="removeRow(this)">
+                            <i class="bi bi-trash"></i> 삭제
+                        </button>
+                    </td>
+                </tr>`;
+
+            // 3. 테이블 바디에 추가
+            $('#itemsTable tbody').append(newRow);
+
+            // 4. 추가 후 포커스 이동 (새로 생긴 행의 품목명 입력란으로)
+            $('#itemsTable tbody tr:last-child find("input").first().focus()');
+        }
+
+        /**
+         * 행 삭제 함수
+         */
+        function removeRow(btn) {
+            if ($('#itemsTable tbody tr').length > 1) {
+                $(btn).closest('tr').remove();
+                reIndexItems(); // 인덱스 재정렬 (중요)
+                calculate();    // 삭제 후 합계 재계산
+            } else {
+                alert("최소 하나 이상의 품목이 필요합니다.");
+            }
+        }
+
+                /**
+         * 삭제 등으로 인해 끊긴 인덱스를 0부터 순서대로 다시 매기는 함수
+         */
+        function reIndexItems() {
+            $('#itemsTable tbody tr').each(function(index) {
+                // 품목명 인덱스 수정
+                $(this).find('input[name*=".ProductName"]').attr('name', `Items[${index}].ProductName`);
+                // 수량 인덱스 수정
+                $(this).find('input[name*=".Quantity"]').attr('name', `Items[${index}].Quantity`);
+                // 단가 인덱스 수정
+                $(this).find('input[name*=".UnitPrice"]').attr('name', `Items[${index}].UnitPrice`);
+            });
+        }
+
+                function calculate() {
+                    let totalSum = 0;
+
+                    // 모든 아이템 행을 순회
+                    $('.item-row').each(function() {
+                        const $row = $(this);
+
+                        // 1. 값 가져오기 (비어있으면 0 처리)
+                        const qty = parseFloat($row.find('.qty-input').val().replace(/,/g, '')) || 0;
+                        const price = parseFloat($row.find('.price-input').val().replace(/,/g, '')) || 0;
+
+                        // 2. 행별 소계 계산
+                        const subTotal = qty * price;
+
+                        // 3. 소계 칸에 표시 (가독성을 위해 콤마 추가)
+                        $row.find('.row-total').val(subTotal.toLocaleString());
+
+                        // 4. 전체 합계 누적
+                        totalSum += subTotal;
+                    });
+
+                    // 5. 하단 최종 총액 표시
+                    $('#totalDisplay').text(totalSum.toLocaleString());
+                 }
+
+
+                function formatNumber(obj, event) {
+                            // 1. Enter 키(13) 입력 시 폼 제출 방지 및 포커스 해제
+                            if (event && (event.keyCode === 13 || event.key === 'Enter')) {
+                                event.preventDefault();
+                                obj.blur(); // 포커스를 빼면서 수정을 완료함
+                                return false;
+                            }
+
+                            // 2. 현재 입력된 값에서 숫자가 아닌 모든 문자 제거
+                            let value = obj.value.replace(/[^0-9]/g, '');
+
+                            // 3. 숫자가 없으면 빈값 처리
+                            if (value.length === 0) {
+                                obj.value = "";
+                            } else {
+                                // 4. 세 자릿수마다 콤마 추가
+                                // 정규식을 사용하여 000단위로 콤마 부여
+                                obj.value = value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+                            }
+
+                            // 5. 값이 변경되었으므로 계산 함수 호출 (실시간 총액 반영)
+                            if (typeof calculate === "function") {
+                                calculate();
+                            }
+                        }
+
+
+        function unformatNumber(str) {
+            if (!str) return 0;
+            // 모든 콤마(,)를 제거하고 숫자로 변환
+            return parseFloat(str.replace(/,/g, '')) || 0;
+        }
+
+                function adjustPrices(direction) {
+            // 1. 입력된 퍼센트 값 가져오기
+            const percentInput = document.getElementById('adjPercent');
+            const percent = parseFloat(percentInput.value.replace(/,/g, ''));
+
+            if (isNaN(percent) || percent <= 0) {
+                alert("조정할 퍼센트(%)를 0보다 큰 숫자로 입력해주세요.");
+                percentInput.focus();
+                return;
+            }
+
+            // 2. 계산을 위한 배수 설정 (인상: 1.1, 인하: 0.9 등)
+            const factor = (direction === 'up') ? (1 + (percent / 100)) : (1 - (percent / 100));
+
+            // 3. 모든 품목 행 순회
+            $('.item-row').each(function() {
+                const $priceInput = $(this).find('.price-input');
+
+                // 기존 콤마 제거 후 숫자 형변환 (이전에 만든 유틸리티 사용)
+                let currentPrice = unformatNumber($priceInput.val().replace(/,/g, ''));
+
+                if (currentPrice > 0) {
+                    // 4. 새 단가 계산 및 소수점 반올림
+                    let newPrice = Math.round(currentPrice * factor);
+
+                    // 5. 값 설정 및 다시 콤마 포맷팅 적용
+                    $priceInput.val(newPrice.toLocaleString());
+                }
+            });
+
+            // 6. 단가가 변했으므로 전체 합계 재계산 호출
+            calculate();
+
+            // 알림 메시지 (선택사항)
+            const actionText = (direction === 'up') ? "인상" : "인하";
+            alert(`모든 단가가 ${percent}% ${actionText} 조정되었습니다.`);
+        }
+    </script>
+}

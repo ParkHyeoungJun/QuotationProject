@@ -1,0 +1,22 @@
+﻿@{
+    ViewData["Title"] = "CKEditor 5 이미지 업로드";
+}
+
+<h3>CKEditor 5 이미지 업로드 예제 (ASP.NET Core)</h3>
+<p>에디터에 이미지를 드래그 앤 드롭하거나, 툴바의 이미지 버튼을 사용해 보세요.</p>
+
+<textarea id="editor" name="editor"></textarea>
+
+@section scripts {
+    <script src="https://cdn.ckeditor.com/ckeditor5/22.0.0/classic/ckeditor.js"></script>
+
+    <script>
+        ClassicEditor
+            .create(document.querySelector('#editor'),
+                {
+                    language: 'fa',
+                ckfinder: { uploadUrl: '/Home/UploadImage' }
+                })
+            .catch(error => { console.error(error); });
+    </script>
+}

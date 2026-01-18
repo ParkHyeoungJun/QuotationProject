@@ -1,0 +1,119 @@
+﻿@using QuotationProject.Utils.Models
+@model PaginatedResult<Quotation>
+
+<style>
+    .pagination > .active > a,
+    .pagination > .active > span {
+        font-weight: normal !important;
+    }
+</style>
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>견적 관리 리스트</h2>
+        <a asp-action="Create" class="btn btn-primary">신규 견적 작성</a>
+    </div>
+
+
+    <form asp-controller="Quotation" asp-action="Index" method="get">
+        <select name="SearchField" id="SearchField" class="form-control" style="width:80px;display:inline-block;">
+            @* ViewBag.SearchField와 문자열을 비교하도록 수정 *@
+            <option value="QuoteNumber" selected='@(ViewBag.SearchField?.ToString() == "QuoteNumber")'>견적 번호</option>
+            <option value="ClientName" selected='@(ViewBag.SearchField?.ToString() == "ClientName")'>고객사 명</option>
+            <option value="Context" selected='@(ViewBag.SearchField?.ToString() == "Context")'>내용</option>
+        </select>
+        <input type="text" name="SearchQuery" id="SearchQuery" value="@(ViewBag.SearchQuery)"
+               class="form-control" style="width:200px;display:inline-block;" />
+        <button class="btn btn-outline-secondary" type="submit">검색</button>
+        <a asp-action="Index" class="btn btn-outline-danger">초기화</a>
+    </form>
+
+    <table class="table table-hover border">
+        <thead class="table-light">
+            <tr>
+                <th>견적번호</th>
+                <th>고객사명</th>
+                <th>견적일자</th>
+                <th class="text-end">품목수</th>
+                <th class="text-end">총 합계금액</th>
+                <th class="text-center">작업</th>
+            </tr>
+        </thead>
+        <tbody>
+
+            @* @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.QuoteNumber</td>
+                    <td>@item.ClientName</td>
+                    <td>@item.QuoteDate.ToString("yyyy-MM-dd")</td>
+                    <td class="text-end">@item.Items.Count 건</td>
+                    <td class="text-end">@item.TotalAmount.ToString("N0") 원</td>
+                    <td class="text-center">
+                        <div class="btn-group" role="group">
+                            <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary">수정</a>
+                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info">상세</a>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete(@item.Id)">삭제</button>
+                        </div>
+                    </td>
+                </tr>
+            } *@
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.QuoteNumber</td>
+                    <td>@item.ClientName</td>
+                    <td>@item.QuoteDate.ToString("yyyy-MM-dd")</td>
+                    <td class="text-end">@(item.Items?.Count ?? 0) 건</td> @* Null 방지 추가 *@
+                    <td class="text-end">@item.TotalAmount.ToString("N0") 원</td>
+                    <td class="text-center">
+                        <div class="btn-group" role="group">
+                            @* .ToString()을 추가하여 타입을 명확히 전달 *@
+                            <a asp-action="Edit" asp-route-id="@item.Id.ToString()" class="btn btn-sm btn-outline-primary">수정</a>
+                            <a asp-action="Details" asp-route-id="@item.Id.ToString()" class="btn btn-sm btn-outline-info">상세</a>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete('@item.Id')">삭제</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+
+            @if (!Model.Items.Any())
+            {
+                <tr>
+                    <td colspan="6" class="text-center py-4">등록된 견적 데이터가 없습니다.</td>
+                </tr>
+            }
+
+            <tr>
+                <td colspan="6">
+                    <div class="d-flex justify-content-center">
+                        <dnn-paging-helper url="@Context.Request.Path"
+                                           page-index='Convert.ToInt32(Context.Request.Query["Page"] == "" ? "1" : Context.Request.Query["Page"])'
+                                           page-size="10"
+                                           record-count="@ViewBag.TotalRecord"
+                                           @* SearchMode가 null일 경우를 대비해 처리 *@
+                                           search-mode='@(ViewBag.SearchMode is bool b ? b : false)'
+                                           search-field="@ViewBag.SearchField"
+                                           search-query="@ViewBag.SearchQuery">
+                        </dnn-paging-helper>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <script>
+        function confirmDelete(id) {
+            if (confirm("정말로 이 견적서를 삭제하시겠습니까?")) {
+                // 삭제를 위한 POST 요청 처리 (간단히 폼 생성 또는 Ajax)
+                const form = document.createElement('form');
+                form.method = 'post';
+                        form.action = '/Quotation/Delete/' + id;
+                // Anti-forgery token 추가 필요 시 추가
+                document.body.appendChild(form);
+                form.submit();
+            }
+        }
+    </script>
+}

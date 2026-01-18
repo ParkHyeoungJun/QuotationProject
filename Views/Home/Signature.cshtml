@@ -1,0 +1,65 @@
+﻿
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+
+<h2>서명 하기</h2>
+
+<style>
+    .wrapper {
+        position: relative;
+        width: 400px;
+        height: 200px;
+        border: 1px solid #ccc;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+</style>
+
+<form asp-controller="Sign" asp-action="SaveSignature" method="post" onsubmit="return saveSignature();">
+    <div class="wrapper">
+        <canvas id="signature-pad" width="400" height="200"></canvas>
+    </div>
+
+    <input type="hidden" id="hiddenSigData" name="base64Image" />
+
+    <div style="margin-top: 10px;">
+        <button type="button" id="clear">초기화</button>
+        <button type="submit">저장</button>
+    </div>
+</form>
+
+<script>
+    var canvas = document.getElementById('signature-pad');
+
+    // 서명 패드 초기화
+    var signaturePad = new SignaturePad(canvas, {
+        backgroundColor: 'rgb(255, 255, 255)' // 배경색 지정 (투명 배경 원하면 제거)
+    });
+
+    // 초기화 버튼
+    document.getElementById('clear').addEventListener('click', function () {
+        signaturePad.clear();
+    });
+
+    // 폼 제출 시 실행되는 함수
+    function saveSignature() {
+        if (signaturePad.isEmpty()) {
+            alert("서명을 해주세요.");
+            return false;
+        }
+
+        // 캔버스의 이미지를 Base64 문자열로 가져옴
+        var dataUrl = signaturePad.toDataURL("image/png");
+
+        // 숨겨진 input에 값 할당
+        document.getElementById('hiddenSigData').value = dataUrl;
+
+        return true;
+    }
+
+    // (선택사항) 창 크기 조절 시 캔버스 비율 유지 로직이 필요할 수 있습니다.
+    // signature_pad 공식 문서의 resizeCanvas 함수 참고 권장
+</script>

@@ -1,0 +1,145 @@
+﻿@model QuotationProject.Utils.Models.Quotation
+
+<div class="container mt-5">
+    <div class="card shadow">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">견적서 상세 정보</h4>
+            <div>
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-light btn-sm">수정</a>
+                <a asp-action="Index" class="btn btn-outline-light btn-sm">목록으로</a>
+            </div>
+        </div>
+        <div id="quotationTable" class="card-body">
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <th style="width: 30%">견적번호</th>
+                            <td>: @Model.QuoteNumber</td>
+                        </tr>
+                        <tr>
+                            <th>고객사명</th>
+                            <td>: @Model.ClientName</td>
+                        </tr>
+                        <tr>
+                            <th>내용</th>
+                            <td>
+                                :  @Html.Raw(Model.Context)
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <th style="width: 30%">견적일자</th>
+                            <td>: @Model.QuoteDate.ToString("yyyy-MM-dd")</td>
+                        </tr>
+                        <tr>
+                            <th>총 합계금액</th>
+                            <td class="text-danger fw-bold">: @Model.TotalAmount.ToString("N0") 원</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <hr />
+
+            <h5 class="mb-3"><i class="bi bi-list-ul"></i> 견적 품목 내역</h5>
+            <div class="table-responsive">
+                <table id="quotationDetailTable" class="table table-bordered table-striped align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th class="text-center">#</th>
+                            <th>품목명</th>
+                            <th class="text-end">단가</th>
+                            <th class="text-center">수량</th>
+                            <th class="text-end">금액</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Items != null && Model.Items.Any())
+                        {
+                            int rowNum = 1;
+                            foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td class="text-center">@(rowNum++)</td>
+                                    <td>@item.ProductName</td>
+                                    <td class="text-end">@item.UnitPrice.ToString("N0")</td>
+                                    <td class="text-center">@item.Quantity</td>
+                                    <td class="text-end fw-bold">(@item.Quantity)*(@item.UnitPrice )</td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">추가된 품목이 없습니다.</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <td colspan="4" class="text-end fw-bold">합계</td>
+                            <td class="text-end text-primary fw-bold">@Model.TotalAmount.ToString("N0") 원</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer text-end bg-light">
+           @*  <button onclick="exportToExcel()" class="btn btn-success">Excel 내보내기</button> *@
+           <!-- 컨트롤러이용해서 엑셀 저장기능-->
+            <a asp-action="ExportToExcel" asp-route-id="@Model.Id.ToString()" class="btn btn-sm btn-outline-info">Excel 내보내기</a>
+            <button onclick="exportToPDF()" class="btn btn-danger">PDF 내보내기</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script>
+    // 라이브러리 로드 후 함수 정의
+     function exportToExcel() {
+        // 1. 엑셀 워크북 및 워크시트 생성
+        var wb = XLSX.utils.book_new();
+
+        // 2. 테이블 데이터 가져오기 (id가 quotationDetailTable인 품목 리스트)
+        var table = document.getElementById('quotationDetailTable');
+        var ws = XLSX.utils.table_to_sheet(table);
+
+        // 3. (선택사항) 마스터 정보(견적번호, 고객사 등)를 상단에 추가하고 싶을 경우
+        // 현재는 품목 테이블 위주로 설명드리며, 전체 레이아웃을 유지하려면 table_to_sheet가 가장 깔끔합니다.
+
+        // 4. 워크북에 시트 추가
+        XLSX.utils.book_append_sheet(wb, ws, "견적서상세");
+
+        // 5. 파일 다운로드 (파일명에 특수문자 제거 및 확장자 .xlsx 사용)
+        var fileName = "Quotation_@Model.QuoteNumber" + ".xlsx";
+        XLSX.writeFile(wb, fileName);
+    }
+
+        function exportToPDF() {
+        // 인쇄 전용 스타일 설정 (버튼 등을 숨김)
+        const originalContents = document.body.innerHTML;
+
+        // 인쇄하고 싶은 영역만 추출
+        const printContents = document.getElementById('quotationTable').innerHTML;
+
+        // 임시로 인쇄 영역만 화면에 표시
+        document.body.innerHTML = `
+            <div class="container mt-5">
+                <h2 class="text-center mb-4">견적서</h2>
+                ${printContents}
+            </div>
+        `;
+
+        // 브라우저 인쇄창 호출 (여기서 PDF로 저장 선택 가능)
+        window.print();
+
+        // 원래 페이지 내용으로 복구
+        document.body.innerHTML = originalContents;
+        window.location.reload(); // 스크립트 이벤트 복구를 위해 리로드 권장
+    }
+</script>
